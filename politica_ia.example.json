@@ -1,0 +1,10 @@
+{
+  "calidad_minima": 0.8,
+  "presupuesto_estimado_usd": 0.01,
+  "tokens_salida_estimados": 512,
+  "modelos": [
+    {"proveedor": "openai", "modelo": "gpt-5.4-mini", "calidad": null, "usd_millon_entrada": 0.375, "usd_millon_salida": 2.25, "fuente": "https://developers.openai.com/api/docs/pricing", "verificado": "2026-12-09"},
+    {"proveedor": "anthropic", "modelo": "claude-haiku-4-5-20251001", "calidad": null, "usd_millon_entrada": 1.0, "usd_millon_salida": 5.0, "fuente": "https://platform.claude.com/docs/en/models/haiku-4-5/overview", "verificado": "2026-12-09"},
+    {"proveedor": "gemini", "modelo": "gemini-2.5-flash", "calidad": null, "usd_millon_entrada": 0.30, "usd_millon_salida": 2.50, "fuente": "https://ai.google.dev/gemini-api/docs/pricing", "verificado": "2026-12-09"}
+  ]
+}

@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from pydantic import SecretStr
-from ejercicios.llm_factory import AnthropicClient, LLMConfig, LLMFactory, OpenAIClient, Provider
+from ejercicios.llm_factory import AnthropicClient, GeminiClient, LLMConfig, LLMFactory, OpenAIClient, Provider
 
 
 class FactoryTests(unittest.IsolatedAsyncioTestCase):
@@ -15,6 +15,15 @@ class FactoryTests(unittest.IsolatedAsyncioTestCase):
             config.key_for(Provider.ANTHROPIC)
         with self.assertRaises(ValueError):
             LLMConfig(openai_api_key='  ').key_for(Provider.OPENAI)
+
+    def test_env_file_loading_and_environment_priority(self):
+        with patch('ejercicios.llm_factory.dotenv_values', return_value={
+            'OPENAI_API_KEY': 'file-key', 'ANTHROPIC_API_KEY': 'other-key', 'GEMINI_API_KEY': 'gemini-key'
+        }), patch.dict('os.environ', {'OPENAI_API_KEY': 'env-key'}, clear=True):
+            config = LLMConfig.from_env()
+            self.assertEqual(config.key_for(Provider.OPENAI).get_secret_value(), 'env-key')
+            self.assertEqual(config.key_for(Provider.ANTHROPIC).get_secret_value(), 'other-key')
+            self.assertEqual(config.key_for(Provider.GEMINI).get_secret_value(), 'gemini-key')
 
     def test_unsupported_provider(self):
         with self.assertRaisesRegex(ValueError, 'no soportado'):
@@ -30,6 +39,22 @@ class FactoryTests(unittest.IsolatedAsyncioTestCase):
             sdk.return_value.responses.create.assert_awaited_once_with(model='modelo', input='Pregunta')
             await client.close()
             sdk.return_value.close.assert_awaited_once()
+
+    async def test_gemini_factory_and_chat(self):
+        with patch('ejercicios.llm_factory.genai.Client') as sdk:
+            aio = sdk.return_value.aio
+            aio.models.generate_content = AsyncMock(return_value=SimpleNamespace(text='Hola'))
+            aio.aclose = AsyncMock()
+            client = LLMFactory.create_client(Provider.GEMINI, LLMConfig(gemini_api_key='test'), 'modelo')
+            self.assertIsInstance(client, GeminiClient)
+            self.assertEqual(await client.chat('Pregunta'), 'Hola')
+            aio.models.generate_content.assert_awaited_once_with(model='modelo', contents='Pregunta')
+            await client.close()
+            aio.aclose.assert_awaited_once()
+
+    def test_gemini_missing_key(self):
+        with self.assertRaisesRegex(ValueError, 'gemini'):
+            LLMFactory.create_client(Provider.GEMINI, LLMConfig(), 'modelo')
 
     async def test_anthropic_factory_and_chat(self):
         with patch('ejercicios.llm_factory.AsyncAnthropic') as sdk:

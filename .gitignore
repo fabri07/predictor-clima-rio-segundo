@@ -5,3 +5,5 @@ resultados/*.csv
 resultados/*.json
 .env
 .env.*
+!.env.example
+politica_ia.json

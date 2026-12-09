@@ -4,28 +4,39 @@ import asyncio
 import os
 from abc import ABC, abstractmethod
 from enum import Enum
+from pathlib import Path
 
+from google import genai
 from anthropic import AsyncAnthropic
 from openai import AsyncOpenAI
 from pydantic import BaseModel, SecretStr
+from dotenv import dotenv_values
 
 
 class Provider(str, Enum):
     OPENAI = 'openai'
     ANTHROPIC = 'anthropic'
+    GEMINI = 'gemini'
 
 
 class LLMConfig(BaseModel):
     openai_api_key: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None
+    gemini_api_key: SecretStr | None = None
 
     @classmethod
     def from_env(cls) -> 'LLMConfig':
-        return cls(openai_api_key=os.getenv('OPENAI_API_KEY'),
-                   anthropic_api_key=os.getenv('ANTHROPIC_API_KEY'))
+        values = dotenv_values(Path(__file__).resolve().parent.parent / '.env')
+        return cls(openai_api_key=os.getenv('OPENAI_API_KEY', values.get('OPENAI_API_KEY')),
+                   anthropic_api_key=os.getenv('ANTHROPIC_API_KEY', values.get('ANTHROPIC_API_KEY')),
+                   gemini_api_key=os.getenv('GEMINI_API_KEY', values.get('GEMINI_API_KEY')))
 
     def key_for(self, provider: Provider) -> SecretStr:
-        key = self.openai_api_key if provider == Provider.OPENAI else self.anthropic_api_key
+        keys = {Provider.OPENAI: self.openai_api_key, Provider.ANTHROPIC: self.anthropic_api_key,
+                Provider.GEMINI: self.gemini_api_key}
+        if provider not in keys:
+            raise ValueError(f'Proveedor no soportado: {provider}')
+        key = keys[provider]
         if key is None or not key.get_secret_value().strip():
             raise ValueError(f'Falta la API key para {provider.value}')
         return key
@@ -70,6 +81,19 @@ class AnthropicClient(BaseLLMClient):
         await self.client.close()
 
 
+class GeminiClient(BaseLLMClient):
+    def __init__(self, api_key: SecretStr, model: str):
+        self.model = model
+        self.client = genai.Client(api_key=api_key.get_secret_value()).aio
+
+    async def chat(self, prompt: str) -> str:
+        response = await self.client.models.generate_content(model=self.model, contents=prompt)
+        return response.text or ''
+
+    async def close(self) -> None:
+        await self.client.aclose()
+
+
 class LLMFactory:
     @staticmethod
     def create_client(provider: Provider, config: LLMConfig, model: str) -> BaseLLMClient:
@@ -77,6 +101,8 @@ class LLMFactory:
             return OpenAIClient(config.key_for(Provider.OPENAI), model)
         elif provider == Provider.ANTHROPIC:
             return AnthropicClient(config.key_for(Provider.ANTHROPIC), model)
+        elif provider == Provider.GEMINI:
+            return GeminiClient(config.key_for(Provider.GEMINI), model)
         raise ValueError(f'Proveedor no soportado: {provider}')
 
 

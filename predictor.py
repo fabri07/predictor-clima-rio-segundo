@@ -73,6 +73,23 @@ def evaluar(datos, corte):
     return reporte, salida
 
 
+def predecir_siguiente(datos):
+    fechas = pd.to_datetime(datos['fecha'], errors='raise')
+    ultima = fechas.max()
+    siguiente = ultima + pd.Timedelta(days=1)
+    temporal = pd.concat([datos, pd.DataFrame([{'fecha': siguiente, 'temperature_2m_max': 0}])], ignore_index=True)
+    df, variables = preparar(temporal)
+    if siguiente not in df.index:
+        raise ValueError('Faltan datos recientes necesarios para predecir el día siguiente')
+    train = df[df.index < siguiente]
+    if len(train) < 100:
+        raise ValueError('Se necesitan al menos 100 días de entrenamiento')
+    modelo = RandomForestRegressor(n_estimators=200, min_samples_leaf=3, random_state=42, n_jobs=-1)
+    modelo.fit(train[variables], train['temperature_2m_max'])
+    return {'fecha': str(siguiente.date()), 'temperatura_maxima_c': float(modelo.predict(df.loc[[siguiente], variables])[0]),
+            'ultima_fecha_datos': str(ultima.date())}
+
+
 async def consultar_fuente(nombre, semaforo, demora):
     async with semaforo:
         await asyncio.sleep(demora)
@@ -94,14 +111,23 @@ def main():
     parser.add_argument('--corte', default='2024-01-01', help='Primer día de prueba')
     parser.add_argument('--archivo', type=Path, default=Path('datos/historico.csv'))
     parser.add_argument('--usar-archivo', action='store_true')
+    parser.add_argument('--analisis-ia', type=Path, help='Política JSON; activa una llamada real a una API')
     args = parser.parse_args()
     datos = pd.read_csv(args.archivo) if args.usar_archivo else descargar(args.inicio, args.fin, args.archivo)
     reporte, predicciones = evaluar(datos, args.corte)
+    reporte['siguiente_dia'] = predecir_siguiente(datos)
     Path('resultados').mkdir(exist_ok=True)
     predicciones.to_csv('resultados/predicciones.csv', index_label='fecha')
     Path('resultados/metricas.json').write_text(json.dumps(reporte, indent=2, ensure_ascii=False) + '\n')
     print(json.dumps(reporte, indent=2, ensure_ascii=False))
-    print(json.dumps(asyncio.run(simular()), indent=2, ensure_ascii=False))
+    if args.analisis_ia:
+        from selector_ia import interpretar
+        try:
+            resultado = asyncio.run(interpretar(reporte, args.analisis_ia))
+            Path('resultados/interpretacion.json').write_text(json.dumps(resultado, indent=2, ensure_ascii=False) + '\n')
+            print(json.dumps(resultado, indent=2, ensure_ascii=False))
+        except Exception as exc:
+            print(f'No se pudo generar la interpretación con IA ({type(exc).__name__}); la predicción local está disponible.')
 
 
 if __name__ == '__main__':
