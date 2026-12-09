@@ -22,3 +22,16 @@ Open-Meteo utiliza aquí ERA5 Seamless, un producto de reanálisis que combina o
 ## Simulación de múltiples IA
 
 El programa simula consultas concurrentes a Codex, Claude Code y Gemini con `asyncio` y un semáforo. Las respuestas están marcadas como simuladas; no se conecta a estos servicios ni se mezclan sus respuestas con el modelo climático. No hacen falta claves para la simulación ni para esta descarga pública. Para integración real se necesitan credenciales y definir proveedor, modelos, costos y política de uso; los nombres de herramientas de programación no identifican por sí mismos una API o modelo concreto.
+
+## Ejercicio: fábrica de clientes LLM
+
+`ejercicios/llm_factory.py` implementa una interfaz asíncrona común para OpenAI y Anthropic. El Factory valida únicamente la clave del proveedor elegido; `SecretStr` oculta las claves al imprimir la configuración. Configurá la clave en el entorno, sin guardarla en el repositorio, y elegí un identificador de modelo disponible en tu cuenta:
+
+```bash
+export OPENAI_API_KEY='tu-clave'
+python -m ejercicios.llm_factory --provider openai --model TU_MODELO --prompt 'Hola'
+# Para Anthropic: export ANTHROPIC_API_KEY='tu-clave'
+python -m ejercicios.llm_factory --provider anthropic --model TU_MODELO --prompt 'Hola'
+```
+
+Las llamadas reales usan las API de los proveedores y pueden tener costo. Para verificar la fábrica y el flujo asíncrono sin claves ni red, ejecutá `python -m unittest discover -s tests -v`; las pruebas sustituyen los SDK por simulaciones. Las claves de prueba ficticias no permiten comprobar autenticación ni respuestas reales.

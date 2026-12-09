@@ -3,3 +3,5 @@ __pycache__/
 datos/*.csv
 resultados/*.csv
 resultados/*.json
+.env
+.env.*
