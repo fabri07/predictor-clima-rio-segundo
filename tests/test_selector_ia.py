@@ -20,6 +20,11 @@ class SelectorTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             seleccionar(self.policy, self.config, 'texto')
 
+    def test_invalid_policy_raises_value_error(self):
+        self.policy['calidad_minima'] = 1.5
+        with self.assertRaises(ValueError):
+            seleccionar(self.policy, self.config, 'texto')
+
     def test_unmeasured_quality_is_excluded(self):
         for model in self.policy['modelos']:
             model['calidad'] = None

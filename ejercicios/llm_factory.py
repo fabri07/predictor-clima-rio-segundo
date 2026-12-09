@@ -2,6 +2,7 @@
 import argparse
 import asyncio
 import os
+from collections.abc import AsyncIterator
 from abc import ABC, abstractmethod
 from enum import Enum
 from pathlib import Path
@@ -34,8 +35,6 @@ class LLMConfig(BaseModel):
     def key_for(self, provider: Provider) -> SecretStr:
         keys = {Provider.OPENAI: self.openai_api_key, Provider.ANTHROPIC: self.anthropic_api_key,
                 Provider.GEMINI: self.gemini_api_key}
-        if provider not in keys:
-            raise ValueError(f'Proveedor no soportado: {provider}')
         key = keys[provider]
         if key is None or not key.get_secret_value().strip():
             raise ValueError(f'Falta la API key para {provider.value}')
@@ -44,8 +43,14 @@ class LLMConfig(BaseModel):
 
 class BaseLLMClient(ABC):
     @abstractmethod
-    async def chat(self, prompt: str) -> str:
+    async def chat(self, prompt: str, *, temperature: float | None = None,
+                   max_tokens: int | None = None) -> str:
         """Envía un mensaje y devuelve texto."""
+
+    @abstractmethod
+    def stream(self, prompt: str, *, temperature: float | None = None,
+               max_tokens: int | None = None) -> AsyncIterator[str]:
+        """Generador asíncrono que entrega el texto por fragmentos al llegar."""
 
     @abstractmethod
     async def close(self) -> None:
@@ -57,25 +62,61 @@ class OpenAIClient(BaseLLMClient):
         self.model = model
         self.client = AsyncOpenAI(api_key=api_key.get_secret_value())
 
-    async def chat(self, prompt: str) -> str:
-        response = await self.client.responses.create(model=self.model, input=prompt)
+    @staticmethod
+    def _opciones(temperature, max_tokens) -> dict:
+        opciones = {}
+        if temperature is not None:
+            opciones['temperature'] = temperature
+        if max_tokens is not None:
+            opciones['max_output_tokens'] = max_tokens
+        return opciones
+
+    async def chat(self, prompt: str, *, temperature: float | None = None,
+                   max_tokens: int | None = None) -> str:
+        response = await self.client.responses.create(
+            model=self.model, input=prompt, **self._opciones(temperature, max_tokens))
         return response.output_text
+
+    async def stream(self, prompt: str, *, temperature: float | None = None,
+                     max_tokens: int | None = None) -> AsyncIterator[str]:
+        eventos = await self.client.responses.create(
+            model=self.model, input=prompt, stream=True, **self._opciones(temperature, max_tokens))
+        async for evento in eventos:
+            if evento.type == 'response.output_text.delta':
+                yield evento.delta
 
     async def close(self) -> None:
         await self.client.close()
 
 
 class AnthropicClient(BaseLLMClient):
-    def __init__(self, api_key: SecretStr, model: str):
+    def __init__(self, api_key: SecretStr, model: str, max_tokens: int = 512):
         self.model = model
+        self.max_tokens = max_tokens
         self.client = AsyncAnthropic(api_key=api_key.get_secret_value())
 
-    async def chat(self, prompt: str) -> str:
+    def _opciones(self, temperature, max_tokens) -> dict:
+        opciones = {'max_tokens': max_tokens or self.max_tokens}
+        if temperature is not None:
+            opciones['temperature'] = temperature
+        return opciones
+
+    async def chat(self, prompt: str, *, temperature: float | None = None,
+                   max_tokens: int | None = None) -> str:
         response = await self.client.messages.create(
-            model=self.model, max_tokens=512,
-            messages=[{'role': 'user', 'content': prompt}],
+            model=self.model, messages=[{'role': 'user', 'content': prompt}],
+            **self._opciones(temperature, max_tokens),
         )
         return ''.join(block.text for block in response.content if block.type == 'text')
+
+    async def stream(self, prompt: str, *, temperature: float | None = None,
+                     max_tokens: int | None = None) -> AsyncIterator[str]:
+        async with self.client.messages.stream(
+            model=self.model, messages=[{'role': 'user', 'content': prompt}],
+            **self._opciones(temperature, max_tokens),
+        ) as flujo:
+            async for texto in flujo.text_stream:
+                yield texto
 
     async def close(self) -> None:
         await self.client.close()
@@ -86,9 +127,28 @@ class GeminiClient(BaseLLMClient):
         self.model = model
         self.client = genai.Client(api_key=api_key.get_secret_value()).aio
 
-    async def chat(self, prompt: str) -> str:
-        response = await self.client.models.generate_content(model=self.model, contents=prompt)
+    @staticmethod
+    def _opciones(temperature, max_tokens) -> dict:
+        config = {}
+        if temperature is not None:
+            config['temperature'] = temperature
+        if max_tokens is not None:
+            config['max_output_tokens'] = max_tokens
+        return {'config': config} if config else {}
+
+    async def chat(self, prompt: str, *, temperature: float | None = None,
+                   max_tokens: int | None = None) -> str:
+        response = await self.client.models.generate_content(
+            model=self.model, contents=prompt, **self._opciones(temperature, max_tokens))
         return response.text or ''
+
+    async def stream(self, prompt: str, *, temperature: float | None = None,
+                     max_tokens: int | None = None) -> AsyncIterator[str]:
+        flujo = await self.client.models.generate_content_stream(
+            model=self.model, contents=prompt, **self._opciones(temperature, max_tokens))
+        async for fragmento in flujo:
+            if fragmento.text:
+                yield fragmento.text
 
     async def close(self) -> None:
         await self.client.aclose()

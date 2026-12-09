@@ -76,7 +76,7 @@ def evaluar(datos, corte):
 def predecir_siguiente(datos):
     fechas = pd.to_datetime(datos['fecha'], errors='raise')
     ultima = fechas.max()
-    siguiente = ultima + pd.Timedelta(days=1)
+    siguiente = ultima + pd.Timedelta(1, unit='D')
     temporal = pd.concat([datos, pd.DataFrame([{'fecha': siguiente, 'temperature_2m_max': 0}])], ignore_index=True)
     df, variables = preparar(temporal)
     if siguiente not in df.index:
