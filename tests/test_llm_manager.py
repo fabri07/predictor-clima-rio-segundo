@@ -5,11 +5,16 @@ import httpx
 import openai
 from pydantic import SecretStr, ValidationError
 
-from ejercicios.llm_factory import AnthropicClient, BaseLLMClient, LLMConfig, OpenAIClient, Provider
-from ejercicios.llm_manager import (AsyncLLMManager, ChatRequest, LLMUnavailableError, RetryPolicy,
-                                    StreamInterrumpido, es_reintentable)
+from ejercicios.llm_factory import AnthropicClient, BaseLLMClient, LLMConfig, OpenAIClient
+from ejercicios.llm_manager import AsyncLLMManager, LLMUnavailableError, StreamInterrumpido, es_reintentable
+from schemas import ChatMessage, ChatRequest, ModelResponse, Provider, RetryPolicy
 
-REQ = dict(provider='openai', model='m', prompt='hola')
+REQ = dict(provider='openai', model='m', messages=[{'role': 'user', 'content': 'hola'}])
+U = [ChatMessage(role='user', content='p')]
+
+
+def resp(texto):
+    return ModelResponse(text=texto, provider=Provider.OPENAI, model='m')
 
 
 def rate_limit():
@@ -27,14 +32,14 @@ class Falso(BaseLLMClient):
     def __init__(self, acciones, tokens=('a', 'b')):
         self.acciones, self.tokens, self.llamadas = list(acciones), tokens, 0
 
-    async def chat(self, prompt, *, temperature=None, max_tokens=None):
+    async def generate(self, messages, *, temperature=None, max_tokens=None):
         self.llamadas += 1
         accion = self.acciones.pop(0)
         if isinstance(accion, BaseException):
             raise accion
-        return accion
+        return resp(accion)
 
-    async def stream(self, prompt, *, temperature=None, max_tokens=None):
+    async def stream(self, messages, *, temperature=None, max_tokens=None):
         self.llamadas += 1
         accion = self.acciones.pop(0)
         if isinstance(accion, BaseException):
@@ -58,7 +63,9 @@ class ValidacionTests(unittest.TestCase):
     def test_rangos(self):
         ChatRequest(**REQ)
         for malo in ({'temperature': 2.5}, {'temperature': -1}, {'max_tokens': 0},
-                     {'max_tokens': 10**6}, {'prompt': ''}, {'prompt': '   '}, {'model': ''},
+                     {'max_tokens': 10**6}, {'messages': []}, {'messages': [{'role': 'user', 'content': '   '}]},
+                     {'messages': [{'role': 'robot', 'content': 'x'}]},
+                     {'messages': [{'role': 'assistant', 'content': 'x'}]}, {'model': ''},
                      {'provider': 'otro'}):
             with self.subTest(malo=malo), self.assertRaises(ValidationError):
                 ChatRequest(**{**REQ, **malo})
@@ -77,27 +84,27 @@ class ResilienciaTests(unittest.IsolatedAsyncioTestCase):
     async def test_reintenta_rate_limit_y_se_recupera(self):
         cliente = Falso([rate_limit(), rate_limit(), 'ok'])
         m = manager({Provider.OPENAI: cliente})
-        self.assertEqual(await m.chat(ChatRequest(**REQ)), 'ok')
+        self.assertEqual((await m.generate(ChatRequest(**REQ))).text, 'ok')
         self.assertEqual(cliente.llamadas, 3)
         self.assertEqual(m._sleep.await_count, 2)  # backoff entre intentos
 
     async def test_error_permanente_no_se_reintenta(self):
         cliente = Falso([bad_request(), 'nunca'])
         with self.assertRaises(LLMUnavailableError):
-            await manager({Provider.OPENAI: cliente}).chat(ChatRequest(**REQ))
+            await manager({Provider.OPENAI: cliente}).generate(ChatRequest(**REQ))
         self.assertEqual(cliente.llamadas, 1)
 
     async def test_agota_intentos(self):
         cliente = Falso([rate_limit()] * 3)
         with self.assertRaises(LLMUnavailableError) as ctx:
-            await manager({Provider.OPENAI: cliente}, politica=RetryPolicy(max_intentos=3)).chat(ChatRequest(**REQ))
+            await manager({Provider.OPENAI: cliente}, politica=RetryPolicy(max_intentos=3)).generate(ChatRequest(**REQ))
         self.assertEqual(len(ctx.exception.causas), 3)
 
     async def test_fallback_a_otro_proveedor(self):
         principal, respaldo = Falso([ConnectionError('x')] * 2), Falso(['desde anthropic'])
         m = manager({Provider.OPENAI: principal, Provider.ANTHROPIC: respaldo},
                     politica=RetryPolicy(max_intentos=2), respaldo=[(Provider.ANTHROPIC, 'c')])
-        self.assertEqual(await m.chat(ChatRequest(**REQ)), 'desde anthropic')
+        self.assertEqual((await m.generate(ChatRequest(**REQ))).text, 'desde anthropic')
 
     async def test_timeout_cuenta_como_fallo_reintentable(self):
         self.assertTrue(es_reintentable(TimeoutError()))
@@ -108,15 +115,15 @@ class ResilienciaTests(unittest.IsolatedAsyncioTestCase):
         activas = maxima = 0
 
         class Lento(Falso):
-            async def chat(self, *a, **k):
+            async def generate(self, *a, **k):
                 nonlocal activas, maxima
                 activas += 1
                 maxima = max(maxima, activas)
                 await asyncio.sleep(0.01)
                 activas -= 1
-                return 'ok'
+                return resp('ok')
         m = manager({Provider.OPENAI: Lento([])}, concurrencia=2)
-        await asyncio.gather(*(m.chat(ChatRequest(**REQ)) for _ in range(8)))
+        await asyncio.gather(*(m.generate(ChatRequest(**REQ)) for _ in range(8)))
         self.assertEqual(maxima, 2)
 
 
@@ -150,9 +157,9 @@ class ClientesStreamTests(unittest.IsolatedAsyncioTestCase):
         with patch('ejercicios.llm_factory.AsyncOpenAI') as sdk:
             sdk.return_value.responses.create = AsyncMock(return_value=eventos())
             cliente = OpenAIClient(SecretStr('k'), 'm')
-            self.assertEqual([t async for t in cliente.stream('p', temperature=0.2, max_tokens=50)], ['Ho', 'la'])
+            self.assertEqual([t async for t in cliente.stream(U, temperature=0.2, max_tokens=50)], ['Ho', 'la'])
             sdk.return_value.responses.create.assert_awaited_once_with(
-                model='m', input='p', stream=True, temperature=0.2, max_output_tokens=50)
+                model='m', input=[{'role': 'user', 'content': 'p'}], stream=True, temperature=0.2, max_output_tokens=50)
 
     async def test_anthropic_stream_usa_text_stream(self):
         async def textos():
@@ -164,7 +171,7 @@ class ClientesStreamTests(unittest.IsolatedAsyncioTestCase):
         with patch('ejercicios.llm_factory.AsyncAnthropic') as sdk:
             sdk.return_value.messages.stream = MagicMock(return_value=contexto)
             cliente = AnthropicClient(SecretStr('k'), 'm')
-            self.assertEqual([t async for t in cliente.stream('p', temperature=0.5)], ['Ho', 'la'])
+            self.assertEqual([t async for t in cliente.stream(U, temperature=0.5)], ['Ho', 'la'])
             sdk.return_value.messages.stream.assert_called_once_with(
                 model='m', messages=[{'role': 'user', 'content': 'p'}], max_tokens=512, temperature=0.5)
 

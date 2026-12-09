@@ -6,7 +6,8 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from ejercicios.llm_factory import LLMConfig, LLMFactory, Provider
+from ejercicios.llm_factory import LLMConfig, LLMFactory
+from schemas import ChatMessage, Provider
 
 
 class Opcion(BaseModel):
@@ -59,7 +60,8 @@ async def interpretar(reporte, archivo_politica):
     cliente = LLMFactory.create_client(Provider(elegido['proveedor']), config, elegido['modelo'])
     try:
         async with asyncio.timeout(30):
-            texto = await cliente.chat(prompt)
+            respuesta = await cliente.generate([ChatMessage(role='user', content=prompt)])
+            texto = respuesta.text
         if not texto.strip():
             raise ValueError('El proveedor no devolvió texto')
         return {'seleccion': elegido, 'interpretacion': texto}

@@ -1,4 +1,5 @@
 import unittest
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 from ejercicios.llm_factory import LLMConfig
 from selector_ia import seleccionar, interpretar
@@ -36,7 +37,7 @@ class SelectorTests(unittest.IsolatedAsyncioTestCase):
         import tempfile
         from pathlib import Path
         client = AsyncMock()
-        client.chat.return_value = 'Interpretación simulada'
+        client.generate.return_value = SimpleNamespace(text='Interpretación simulada')
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'politica.json'
             path.write_text(json.dumps(self.policy))
@@ -44,5 +45,5 @@ class SelectorTests(unittest.IsolatedAsyncioTestCase):
                 result = await interpretar({'siguiente_dia': {'temperatura_maxima_c': 25}}, path)
         self.assertEqual(result['seleccion']['proveedor'], 'gemini')
         self.assertEqual(result['interpretacion'], 'Interpretación simulada')
-        client.chat.assert_awaited_once()
+        client.generate.assert_awaited_once()
         client.close.assert_awaited_once()

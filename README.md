@@ -1,11 +1,60 @@
-# Predictor climático de Río Segundo
+# Cliente LLM asíncrono unificado y predictor climático
 
-Prototipo educativo que descarga datos diarios de Open-Meteo para coordenadas aproximadas de Río Segundo, Córdoba (-31,65; -63,91), y estima la temperatura máxima del día siguiente. No sustituye un pronóstico meteorológico oficial ni sirve para alertas.
+## Cliente LLM asíncrono unificado (Pre-entrega 1)
 
-## Ejecución
+Interfaz común y no bloqueante (`async`/`await`) para OpenAI, Anthropic (y Gemini como extra), con respuesta completa y streaming.
+
+| Archivo | Contenido |
+|---|---|
+| `schemas.py` | Modelos Pydantic: `ChatMessage` (role, content), `ModelResponse`, `ChatRequest` (temperatura 0–2, `max_tokens` 1–8192, proveedor, modelo) y `RetryPolicy` |
+| `ejercicios/llm_factory.py` | `BaseLLMClient` con `generate()` (respuesta completa) y `stream()` (generador asíncrono de fragmentos); `OpenAIClient`, `AnthropicClient`, `GeminiClient` sobre `AsyncOpenAI`/`AsyncAnthropic`; `LLMFactory` |
+| `ejercicios/llm_manager.py` | `AsyncLLMManager`: elige el proveedor según la configuración, reintenta con backoff ante 429/errores de red/timeouts, respaldo opcional en otro proveedor y límite de concurrencia |
+| `main.py` | Script de validación: pregunta "¿Qué es la entropía?" en modo normal y en streaming |
+
+### Requisitos y ejecución
+
+Python 3.12 o superior.
 
 ```bash
-python3 -m venv .venv
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt     # en algunos Mac: pip install --only-binary cryptography -r requirements.txt
+cp .env.example .env                # completá la clave del proveedor que uses
+python main.py
+```
+
+### Variables de entorno (`.env`)
+
+| Variable | Uso |
+|---|---|
+| `OPENAI_API_KEY` | Clave de OpenAI (solo si usás OpenAI) |
+| `ANTHROPIC_API_KEY` | Clave de Anthropic (solo si usás Anthropic) |
+| `GEMINI_API_KEY` | Clave de Gemini (opcional) |
+| `LLM_PROVIDER` | Proveedor por defecto: `openai`, `anthropic` o `gemini` |
+| `LLM_MODEL` | Identificador de un modelo disponible en tu cuenta |
+
+Los valores del entorno tienen prioridad sobre `.env`, que está excluido de Git. También se pueden pasar `--provider`, `--model`, `--prompt` y `--temperature` a `main.py`. Hace llamadas reales a la API y puede tener costo.
+
+### Errores controlados
+
+Ante rate limit (429), errores 5xx, caídas de red o timeouts se reintenta con backoff exponencial y jitter; si todo falla se lanza `LLMUnavailableError` con las causas, que `main.py` captura sin romper el programa (código de salida 1). Errores permanentes (clave inválida, 400) no se reintentan. Si un stream se corta tras emitir tokens, se lanza `StreamInterrumpido` en vez de reintentar, para no duplicar texto.
+
+### Tests
+
+`python -m pytest tests -v` ejecuta las pruebas con clientes simulados, sin red ni claves.
+
+
+---
+
+## Predictor climático de Río Segundo
+
+Prototipo educativo que descarga datos diarios
+ de Open-Meteo para coordenadas aproximadas de Río Segundo, Córdoba (-31,65; -63,91), y estima la temperatura máxima del día siguiente. No sustituye un pronóstico meteorológico oficial ni sirve para alertas.
+
+### Ejecución del predictor
+
+```bash
+python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 python predictor.py
@@ -54,21 +103,6 @@ python -m ejercicios.llm_factory --provider gemini --model TU_MODELO --prompt 'H
 ```
 
 Las llamadas reales usan las API de los proveedores y pueden tener costo. Para verificar la fábrica y el flujo asíncrono sin claves ni red, ejecutá `python -m pytest tests -v`; las pruebas sustituyen los SDK por simulaciones. Las claves de prueba ficticias no permiten comprobar autenticación ni respuestas reales.
-
-## Ejercicio: AsyncLLMManager (anticipo de la próxima entrega)
-
-`ejercicios/llm_manager.py` construye sobre la fábrica: 
-
-- **Proveedores dinámicos:** `AsyncLLMManager` crea y cachea clientes según `ChatRequest.provider` y cierra todo con `async with`.
-- **Streaming:** `manager.stream(req)` es un generador asíncrono (`async for token in ...`); cada cliente implementa `stream()` con el SDK correspondiente.
-- **Validación (Pydantic):** `ChatRequest` exige prompt y modelo no vacíos, `temperature` en 0–2 (0–1 para Anthropic) y `max_tokens` en 1–8192; `RetryPolicy` valida intentos y esperas.
-- **Resiliencia:** reintentos con backoff exponencial y jitter ante 429, 5xx, caídas de red y timeouts; errores permanentes (p. ej. 400) no se reintentan; respaldo opcional en otro proveedor; `Semaphore` limita la concurrencia; si todo falla se lanza `LLMUnavailableError` con las causas. Un stream que se corta tras emitir tokens lanza `StreamInterrumpido` en vez de reintentar, para no duplicar texto.
-
-```bash
-python -m ejercicios.llm_manager --provider anthropic --model TU_MODELO --prompt 'Hola'
-```
-
-Hace una llamada real y puede tener costo. `tests/test_llm_manager.py` cubre validación, reintentos, fallback, streaming y semáforo con clientes simulados, sin red.
 
 ## Predictor con selección automática de IA
 

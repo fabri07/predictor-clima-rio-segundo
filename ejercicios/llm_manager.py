@@ -7,41 +7,12 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 import anthropic
 import openai
 from google.genai import errors as genai_errors
-from pydantic import BaseModel, Field, field_validator, model_validator
 
-from ejercicios.llm_factory import BaseLLMClient, LLMConfig, LLMFactory, Provider
-
-
-# --- 1. Validación de parámetros de entrada -------------------------------------------
-class ChatRequest(BaseModel):
-    provider: Provider
-    model: str = Field(min_length=1)
-    prompt: str = Field(min_length=1, max_length=100_000)
-    temperature: float = Field(default=1.0, ge=0.0, le=2.0)
-    max_tokens: int = Field(default=512, gt=0, le=8192)
-
-    @field_validator('model', 'prompt')
-    @classmethod
-    def no_solo_espacios(cls, valor: str) -> str:
-        if not valor.strip():
-            raise ValueError('no puede estar vacío')
-        return valor
-
-    @model_validator(mode='after')
-    def temperatura_segun_proveedor(self) -> 'ChatRequest':
-        if self.provider == Provider.ANTHROPIC and self.temperature > 1.0:
-            raise ValueError('Anthropic admite temperature entre 0 y 1')
-        return self
+from ejercicios.llm_factory import BaseLLMClient, LLMConfig, LLMFactory
+from schemas import ChatRequest, ModelResponse, Provider, RetryPolicy
 
 
-class RetryPolicy(BaseModel):
-    max_intentos: int = Field(default=3, ge=1, le=10)
-    espera_base_s: float = Field(default=0.5, ge=0)
-    espera_maxima_s: float = Field(default=8.0, ge=0)
-    timeout_s: float = Field(default=30.0, gt=0)
-
-
-# --- 2. Errores de dominio ------------------------------------------------------------
+# --- Errores de dominio ------------------------------------------------------------
 class LLMUnavailableError(RuntimeError):
     """Todos los intentos y proveedores de respaldo fallaron."""
 
@@ -67,7 +38,7 @@ def es_reintentable(error: BaseException) -> bool:
     return False
 
 
-# --- 3. Manager -----------------------------------------------------------------------
+# --- Manager -----------------------------------------------------------------------
 class AsyncLLMManager:
     def __init__(self, config: LLMConfig | None = None, *, politica: RetryPolicy | None = None,
                  respaldo: list[tuple[Provider, str]] | None = None, concurrencia: int = 5,
@@ -100,14 +71,14 @@ class AsyncLLMManager:
         p = self.politica
         return min(p.espera_maxima_s, p.espera_base_s * 2 ** intento) * random.uniform(0.5, 1.0)
 
-    async def chat(self, req: ChatRequest) -> str:
+    async def generate(self, req: ChatRequest) -> ModelResponse:
         causas: list[BaseException] = []
         for destino in self._destinos(req):
             for intento in range(self.politica.max_intentos):
                 try:
                     cliente = self._cliente(destino.provider, destino.model)
                     async with self._sem, asyncio.timeout(self.politica.timeout_s):
-                        return await cliente.chat(destino.prompt, temperature=destino.temperature,
+                        return await cliente.generate(destino.messages, temperature=destino.temperature,
                                                   max_tokens=destino.max_tokens)
                 except Exception as error:
                     causas.append(error)
@@ -126,7 +97,7 @@ class AsyncLLMManager:
                 try:
                     cliente = self._cliente(destino.provider, destino.model)
                     async with self._sem:
-                        async for token in cliente.stream(destino.prompt, temperature=destino.temperature,
+                        async for token in cliente.stream(destino.messages, temperature=destino.temperature,
                                                           max_tokens=destino.max_tokens):
                             emitidos += 1
                             yield token
@@ -161,12 +132,11 @@ async def main() -> None:
     parser.add_argument('--temperature', type=float, default=1.0)
     parser.add_argument('--no-stream', action='store_true')
     args = parser.parse_args()
-    req = ChatRequest(provider=args.provider, model=args.model, prompt=args.prompt,
-                      temperature=args.temperature)
+    req = ChatRequest.from_prompt(args.provider, args.model, args.prompt, temperature=args.temperature)
     async with AsyncLLMManager() as manager:
         try:
             if args.no_stream:
-                print(await manager.chat(req))
+                print((await manager.generate(req)).text)
             else:
                 async for token in manager.stream(req):
                     print(token, end='', flush=True)
