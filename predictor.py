@@ -13,8 +13,8 @@ URL = 'https://archive-api.open-meteo.com/v1/archive'
 COLUMNAS = ['temperature_2m_max', 'temperature_2m_min', 'precipitation_sum']
 
 
-def descargar(inicio, fin, destino):
-    parametros = dict(latitude=-31.65, longitude=-63.91, start_date=inicio, end_date=fin,
+def descargar(inicio, fin, destino, latitud=-31.65, longitud=-63.91):
+    parametros = dict(latitude=latitud, longitude=longitud, start_date=inicio, end_date=fin,
                       daily=','.join(COLUMNAS), timezone='America/Argentina/Cordoba', models='era5_seamless')
     respuesta = requests.get(URL, params=parametros, timeout=90)
     respuesta.raise_for_status()
@@ -110,10 +110,12 @@ def main():
     parser.add_argument('--fin', default='2025-12-31')
     parser.add_argument('--corte', default='2024-01-01', help='Primer día de prueba')
     parser.add_argument('--archivo', type=Path, default=Path('datos/historico.csv'))
+    parser.add_argument('--latitud', type=float, default=-31.65, help='por defecto: Río Segundo')
+    parser.add_argument('--longitud', type=float, default=-63.91)
     parser.add_argument('--usar-archivo', action='store_true')
     parser.add_argument('--analisis-ia', type=Path, help='Política JSON; activa una llamada real a una API')
     args = parser.parse_args()
-    datos = pd.read_csv(args.archivo) if args.usar_archivo else descargar(args.inicio, args.fin, args.archivo)
+    datos = pd.read_csv(args.archivo) if args.usar_archivo else descargar(args.inicio, args.fin, args.archivo, args.latitud, args.longitud)
     reporte, predicciones = evaluar(datos, args.corte)
     reporte['siguiente_dia'] = predecir_siguiente(datos)
     Path('resultados').mkdir(exist_ok=True)

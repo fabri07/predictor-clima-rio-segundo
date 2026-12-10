@@ -9,6 +9,8 @@ from pydantic import BaseModel, Field
 from ejercicios.llm_factory import LLMConfig, LLMFactory
 from schemas import ChatMessage, Provider
 
+MAX_TOKENS_SALIDA = 1024
+
 
 class Opcion(BaseModel):
     proveedor: Provider
@@ -53,17 +55,20 @@ def seleccionar(politica, configuracion, texto):
 async def interpretar(reporte, archivo_politica):
     politica = json.loads(Path(archivo_politica).read_text())
     prompt = ('Explica brevemente estos resultados de un predictor educativo de temperatura. '
-              'No inventes datos. Advierte que el histórico es reanálisis y que la fecha de la predicción puede ser pasada.\n'
+              'No inventes datos. Advierte que el histórico es reanálisis y que la fecha de la predicción puede ser pasada. '
+              'Responde en un máximo de 6 líneas.\n'
               + json.dumps(reporte, ensure_ascii=False))
     config = LLMConfig.from_env()
     elegido = seleccionar(politica, config, prompt)
     cliente = LLMFactory.create_client(Provider(elegido['proveedor']), config, elegido['modelo'])
     try:
         async with asyncio.timeout(30):
-            respuesta = await cliente.generate([ChatMessage(role='user', content=prompt)])
+            respuesta = await cliente.generate([ChatMessage(role='user', content=prompt)], max_tokens=MAX_TOKENS_SALIDA)
             texto = respuesta.text
         if not texto.strip():
             raise ValueError('El proveedor no devolvió texto')
-        return {'seleccion': elegido, 'interpretacion': texto}
+        return {'seleccion': elegido, 'interpretacion': texto,
+                'tokens': {'entrada': getattr(respuesta, 'input_tokens', None),
+                           'salida': getattr(respuesta, 'output_tokens', None)}}
     finally:
         await cliente.close()

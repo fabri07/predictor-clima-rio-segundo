@@ -21,6 +21,8 @@ class AnthropicClient(BaseLLMClient):
             "model": self.model,
             "messages": [m.model_dump() for m in messages if m.role != "system"],
             "max_tokens": params.max_tokens,
+            # thinking desactivado: el razonamiento cuenta como tokens de salida y puede dejar el texto vacío.
+            "thinking": {"type": "disabled"},
             # No se envía temperature: los modelos actuales de Anthropic la rechazan (400).
         }
         if system:

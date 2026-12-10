@@ -173,7 +173,7 @@ class ClientesStreamTests(unittest.IsolatedAsyncioTestCase):
             cliente = AnthropicClient(SecretStr('k'), 'm')
             self.assertEqual([t async for t in cliente.stream(U, temperature=0.5)], ['Ho', 'la'])
             sdk.return_value.messages.stream.assert_called_once_with(
-                model='m', messages=[{'role': 'user', 'content': 'p'}], max_tokens=512, temperature=0.5)
+                model='m', messages=[{'role': 'user', 'content': 'p'}], max_tokens=512, thinking={'type': 'disabled'}, temperature=0.5)
 
 
 if __name__ == '__main__':

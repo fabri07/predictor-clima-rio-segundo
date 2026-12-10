@@ -7,3 +7,4 @@ resultados/*.json
 .env.*
 !.env.example
 politica_ia.json
+datos/cordoba/

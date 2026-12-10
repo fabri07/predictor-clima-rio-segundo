@@ -76,7 +76,7 @@ class FactoryTests(unittest.IsolatedAsyncioTestCase):
             conversacion = [ChatMessage(role='system', content='Sé breve'), *U]
             self.assertEqual((await client.generate(conversacion)).text, 'Hola mundo')
             sdk.return_value.messages.create.assert_awaited_once_with(
-                model='modelo', max_tokens=512, system='Sé breve',
+                model='modelo', max_tokens=512, thinking={'type': 'disabled'}, system='Sé breve',
                 messages=[{'role': 'user', 'content': 'Pregunta'}])
             await client.close()
             sdk.return_value.close.assert_awaited_once()

@@ -110,7 +110,9 @@ class AnthropicClient(BaseLLMClient):
 
     def _opciones(self, messages, temperature, max_tokens) -> dict:
         sistema, conversacion = _separar_sistema(messages)
+        # thinking desactivado: el razonamiento cuenta como tokens de salida y puede dejar la respuesta vacía.
         opciones = {'model': self.model, 'max_tokens': max_tokens or self.max_tokens,
+                    'thinking': {'type': 'disabled'},
                     'messages': [m.model_dump() for m in conversacion]}
         if sistema:
             opciones['system'] = sistema
