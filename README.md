@@ -2,6 +2,8 @@
 
 > **Entrega de la Pre-entrega 1:** está en la carpeta [`pre-entrega-1/`](pre-entrega-1/) (OpenAI y Anthropic, normal y streaming). Las instrucciones para correrla están en [`pre-entrega-1/README.md`](pre-entrega-1/README.md). El resto del repositorio contiene trabajos previos del curso y el predictor climático.
 
+> **Entrega de la Pre-entrega 2:** está en la carpeta [`pre-entrega-2/`](pre-entrega-2/) (pipeline de extracción validado con LCEL). Instrucciones y ejemplo de salida en [`pre-entrega-2/README.md`](pre-entrega-2/README.md).
+
 ## Cliente LLM asíncrono unificado (Pre-entrega 1)
 
 Interfaz común y no bloqueante (`async`/`await`) para OpenAI, Anthropic (y Gemini como extra), con respuesta completa y streaming.

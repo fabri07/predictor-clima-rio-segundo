@@ -1,0 +1,6 @@
+langchain-core>=1,<2
+langchain-anthropic>=1,<2
+langchain-openai>=1,<2
+pydantic>=2,<3
+pydantic-settings>=2,<3
+pytest>=8,<10
