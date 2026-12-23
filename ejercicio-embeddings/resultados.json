@@ -1,0 +1,37 @@
+[
+  {
+    "texto": "Partimos el monolito en componentes autónomos que se actualizan cada uno a su ritmo.",
+    "puntaje": 0.4381642080669971,
+    "es_trampa": false
+  },
+  {
+    "texto": "Cada módulo del sistema se empaqueta en su propio contenedor y se libera por separado.",
+    "puntaje": 0.386437339172604,
+    "es_trampa": false
+  },
+  {
+    "texto": "El pipeline de CI/CD envía a la nube solo la pieza de software que cambió.",
+    "puntaje": 0.32519346623222745,
+    "es_trampa": false
+  },
+  {
+    "texto": "Kubernetes reemplaza las instancias viejas por las nuevas sin cortar la atención a los usuarios.",
+    "puntaje": 0.30979512149937133,
+    "es_trampa": false
+  },
+  {
+    "texto": "Lanzamos la versión nueva de la API de pagos a un 5 % del tráfico antes de dársela a todos.",
+    "puntaje": 0.28868102469832607,
+    "es_trampa": false
+  },
+  {
+    "texto": "El despliegue de las tropas dejó sin servicios a la microrregión.",
+    "puntaje": 0.1986959212765968,
+    "es_trampa": true
+  },
+  {
+    "texto": "El servicio de microlimpieza de la oficina es excelente.",
+    "puntaje": 0.13732239105845856,
+    "es_trampa": true
+  }
+]

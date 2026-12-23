@@ -1,0 +1,6 @@
+voyageai>=0.3.7
+scikit-learn>=1.5,<2
+pydantic>=2,<3
+pydantic-settings>=2,<3
+reportlab>=4,<5
+pytest>=8,<10
