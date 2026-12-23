@@ -27,9 +27,12 @@ class Resultado(BaseModel):
     es_trampa: bool
 
 
-def ordenar(vector_consulta: list[float], vectores: list[list[float]]) -> list[Resultado]:
+def ordenar(
+    vector_consulta: list[float], vectores: list[list[float]]
+) -> list[Resultado]:
     """Recibe los vectores; devuelve las oraciones de la más parecida a la menos."""
-    # cosine_similarity compara tablas: 1 consulta contra N oraciones; tomamos la única fila.
+    # Matrices: consulta (1 x 1024) contra oraciones (7 x 1024) = puntajes (1 x 7).
+    # [0] toma la única fila.
     puntajes = cosine_similarity([vector_consulta], vectores)[0]
     resultados = [
         Resultado(texto=texto, puntaje=puntaje, es_trampa=es_trampa)
@@ -39,11 +42,12 @@ def ordenar(vector_consulta: list[float], vectores: list[list[float]]) -> list[R
 
 
 async def buscar(cliente) -> list[Resultado]:
-    """Recibe el cliente de Voyage; devuelve el ranking de oraciones para la consulta."""
+    """Recibe el cliente de Voyage; devuelve el ranking de las oraciones."""
     textos = [texto for texto, _ in ORACIONES]
-    # input_type le dice al modelo si el texto es la pregunta o un documento a encontrar.
-    consulta = await cliente.embed([CONSULTA], model=settings.voyage_model, input_type="query")
-    documentos = await cliente.embed(textos, model=settings.voyage_model, input_type="document")
+    # input_type avisa si el texto es la pregunta o un documento a encontrar.
+    modelo = settings.voyage_model
+    consulta = await cliente.embed([CONSULTA], model=modelo, input_type="query")
+    documentos = await cliente.embed(textos, model=modelo, input_type="document")
     return ordenar(consulta.embeddings[0], documentos.embeddings)
 
 

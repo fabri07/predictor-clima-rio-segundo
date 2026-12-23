@@ -1,37 +1,37 @@
 [
   {
+    "texto": "Retiramos de producción los servicios independientes y volvimos a publicar la aplicación como un solo bloque.",
+    "puntaje": 0.6074282775564969,
+    "es_trampa": true
+  },
+  {
     "texto": "Partimos el monolito en componentes autónomos que se actualizan cada uno a su ritmo.",
-    "puntaje": 0.4381642080669971,
+    "puntaje": 0.4390970819670423,
     "es_trampa": false
   },
   {
     "texto": "Cada módulo del sistema se empaqueta en su propio contenedor y se libera por separado.",
-    "puntaje": 0.386437339172604,
+    "puntaje": 0.3857446175645216,
     "es_trampa": false
   },
   {
     "texto": "El pipeline de CI/CD envía a la nube solo la pieza de software que cambió.",
-    "puntaje": 0.32519346623222745,
+    "puntaje": 0.3257670544015046,
     "es_trampa": false
   },
   {
     "texto": "Kubernetes reemplaza las instancias viejas por las nuevas sin cortar la atención a los usuarios.",
-    "puntaje": 0.30979512149937133,
+    "puntaje": 0.31016129768284106,
     "es_trampa": false
   },
   {
     "texto": "Lanzamos la versión nueva de la API de pagos a un 5 % del tráfico antes de dársela a todos.",
-    "puntaje": 0.28868102469832607,
+    "puntaje": 0.28842486365708814,
     "es_trampa": false
   },
   {
     "texto": "El despliegue de las tropas dejó sin servicios a la microrregión.",
-    "puntaje": 0.1986959212765968,
-    "es_trampa": true
-  },
-  {
-    "texto": "El servicio de microlimpieza de la oficina es excelente.",
-    "puntaje": 0.13732239105845856,
+    "puntaje": 0.19861174573730733,
     "es_trampa": true
   }
 ]

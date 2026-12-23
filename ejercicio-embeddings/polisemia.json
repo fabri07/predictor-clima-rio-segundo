@@ -1,0 +1,21 @@
+{
+  "frases": [
+    "Me senté en el banco a descansar.",
+    "El banco me aprobó el préstamo."
+  ],
+  "sentidos": [
+    "Un asiento largo en una plaza.",
+    "Una entidad financiera que presta dinero."
+  ],
+  "puntajes": [
+    [
+      0.5513477854649657,
+      0.40798936793195506
+    ],
+    [
+      0.3445389728321903,
+      0.6017252296418913
+    ]
+  ],
+  "dimensiones": 1024
+}

@@ -10,6 +10,11 @@ ORACIONES = [
     ("El pipeline de CI/CD envía a la nube solo la pieza de software que cambió.", False),
     ("Partimos el monolito en componentes autónomos que se actualizan cada uno a su ritmo.", False),
     ("Lanzamos la versión nueva de la API de pagos a un 5 % del tráfico antes de dársela a todos.", False),
-    ("El servicio de microlimpieza de la oficina es excelente.", True),
+    # Trampa sutil: casi las mismas palabras que la consulta, pero describe lo contrario.
+    (
+        "Retiramos de producción los servicios independientes y volvimos a publicar "
+        "la aplicación como un solo bloque.",
+        True,
+    ),
     ("El despliegue de las tropas dejó sin servicios a la microrregión.", True),
 ]
